@@ -18,6 +18,8 @@ A check uses up to 6 of the 500 free monthly credits per game. Without sharing, 
 ## Sharing with a friend (optional)
 You both get your own login, and share history, odds checks, credits and saved Claude takes. Weekly limits stay private. The odds key stays in Supabase, so your friend never sees it.
 
+This repository is already connected to its own Supabase project (see `src/config.js`). These steps are for setting up a new one.
+
 1. **New project:** create one at [supabase.com](https://supabase.com). Don't use Gym Log's.
 2. **Database:** open **SQL Editor**, paste all of [`supabase/schema.sql`](supabase/schema.sql) and tap **Run**, once. Copy the **owner code** it shows.
 3. **Odds function:** open **Edge Functions → Deploy a new function → Via Editor**. Name it exactly `odds`, replace the sample with all of [`supabase/functions/odds/index.ts`](supabase/functions/odds/index.ts), and deploy.

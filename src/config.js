@@ -1,4 +1,5 @@
-// Filled in when the site is published, from the repository variables SUPABASE_URL and SUPABASE_ANON_KEY.
-// Both are meant to be public. Blank means the app runs on one phone, without sharing.
-export const SUPABASE_URL = '';
-export const SUPABASE_KEY = '';
+// The shared account's address. Both values are meant to be public: the database rules protect the data.
+// Never put a secret key here. Blank values make the app run on one phone, without sharing.
+// Repository variables SUPABASE_URL and SUPABASE_ANON_KEY replace these when the site is published.
+export const SUPABASE_URL = 'https://qzrdiqctnwlhxijgfbua.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_vNVa8l2VRsUaOIg88bspnA__CKhFNzQ';
