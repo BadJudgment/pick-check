@@ -1,4 +1,5 @@
 // Everything saved on the phone: settings, entries and the weekly limit.
+import { nameKey } from './odds.js';
 const KEY = 'pickcheck.v1'; // Gym Log shares this web address, so keep the prefix
 export const blank = () => ({ v: 1, key: '', limit: null, nextLimit: null, usual: { prizepicks: { n: 3, x: 6 }, underdog: { n: 3, x: 6 }, pick6: null, parlayplay: null }, entries: [] });
 export const load = () => { try { return { ...blank(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return blank(); } };
@@ -25,13 +26,15 @@ export function canStake(d, stake, now = new Date()) {
   return lim == null || Math.round((spentThisWeek(d, now) + stake) * 100) <= Math.round(lim * 100);
 }
 
-export function record(d) {
-  const done = d.entries.filter(e => e.result === 'done');
-  const picks = done.flatMap(e => e.picks.map(p => ({ ...p, promo: e.promo }))).filter(p => (p.result === 'hit' || p.result === 'miss') && p.win != null);
+// Every search word must appear in the pick, its game (either team) or its app.
+const matches = (p, q) => { const text = nameKey([p.text, p.game, p.app].filter(Boolean).join(' ')); return nameKey(q).split(' ').every(w => text.includes(w)); };
+export function record(d, q = '') {
+  const done = d.entries.filter(e => e.result === 'done' && e.picks.some(p => matches(p, q)));
+  const picks = done.flatMap(e => e.picks.filter(p => matches(p, q)).map(p => ({ ...p, promo: e.promo }))).filter(p => (p.result === 'hit' || p.result === 'miss') && p.win != null);
   const sum = (name, l) => ({ name, n: l.length, predicted: l.reduce((s, p) => s + p.win, 0) / l.length, actual: l.filter(p => p.result === 'hit').length / l.length });
   const by = f => [...new Set(picks.map(f))].filter(Boolean).map(v => sum(v, picks.filter(p => f(p) === v)));
   const staked = done.reduce((s, e) => s + e.stake, 0), back = done.reduce((s, e) => s + (e.returned || 0), 0);
-  return { count: done.length, staked, profit: back - staked, all: sum('All picks', picks),
+  return { entries: done, count: done.length, staked, returned: back, profit: back - staked, all: sum('All picks', picks),
     groups: [...by(p => p.app), ...by(p => p.type), ...by(p => p.promo ? 'Promo entries' : 'Regular entries')] };
 }
 

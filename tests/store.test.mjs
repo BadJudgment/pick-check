@@ -27,3 +27,15 @@ test('export leaves out the key; bad imports are refused; import keeps the key',
 test('an import cannot loosen this week’s limit',()=>{
   const loose=s.exportData(s.blank());const d=s.importData(s.setLimit(s.blank(),50,wed),loose,wed);
   assert.equal(s.activeLimit(d,wed),50)});
+const hp=(text,game,win,result,app='PrizePicks')=>({text,game,win,result,app,type:'Goblin'});
+const hist={...s.blank(),entries:[
+  E(10,wed,{result:'done',returned:22,picks:[hp('Marvin Harrison Jr. over 39.5 receiving','Arizona Cardinals at Dallas Cowboys',.8,'hit'),hp('Al Back over 50.5 rushing yards','New York Jets at Buffalo Bills',.7,'hit')]}),
+  E(5,wed,{result:'done',returned:0,picks:[hp('Al Back over 60.5 rushing yards','New York Jets at Miami Dolphins',.6,'miss')]}),
+  E(7,wed,{picks:[hp('Al Back over 1.5 receptions','New York Jets at Miami Dolphins',.6,null)]})]};
+test('history search by player counts only their picks but the whole entry payout',()=>{
+  const r=s.record(hist,'al back');assert.equal(r.entries.length,2);assert.equal(r.all.n,2);assert.equal(r.all.actual,.5);assert.equal(r.staked,15);assert.equal(r.returned,22);assert.equal(r.profit,7)});
+test('history search by team matches either side of the game',()=>{
+  assert.equal(s.record(hist,'COWBOYS').all.n,1);assert.equal(s.record(hist,'jets dolphins').entries.length,1);assert.equal(s.record(hist,'packers').entries.length,0)});
+test('history search handles suffixes, spaces and old picks with no game',()=>{
+  assert.equal(s.record(hist,' harrison jr. ').all.n,1);assert.equal(s.record(hist,'  ').entries.length,2);
+  assert.equal(s.record({...s.blank(),entries:[E(1,wed,{result:'done',returned:0,picks:[{text:'Old pick',win:.6,result:'miss'}]})]},'old').all.n,1)});

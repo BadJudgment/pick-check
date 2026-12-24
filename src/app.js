@@ -12,7 +12,7 @@ const num = v => v === '' || v == null ? null : Number.isFinite(Number(v)) ? Num
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const sideWord = p => p.side === 'Over' ? 'over' : 'under';
 
-let data = S.load(), tab = 'picks', busy = '';
+let data = S.load(), tab = 'picks', busy = '', q = '', allPast = false;
 const TMP = 'pickcheck.session';
 const freshSlip = () => ({ items: [], mode: 'power', stake: '', payout: '', flex: {}, boost: '', max: '' });
 let ses = { sport: 'nfl', games: [], chosen: [], picks: [], unpriced: 0, checked: null, checkedIds: [], errors: [], left: null, app: '', sort: 'win', thin: false, more: false, slip: freshSlip() };
@@ -197,7 +197,7 @@ function saveEntry() {
   if (num(s.boost) && max && stake > max) return toast(`This promo tops out at ${usd(max)}.`);
   if (!S.canStake(data, stake)) return toast(`That goes over your weekly limit. ${limitLine()}`);
   const e = { id: crypto.randomUUID(), placed: new Date().toISOString(), stake, table: t, mode: s.mode, promo: num(s.boost) > 0, returned: null, result: null,
-    picks: s.items.map(p => ({ text: p.stat ? `${p.player} ${lineText(p)}` : p.desc, app: p.appName || O.APPS[p.app], type: p.type, line: p.line, win: p.win, start: p.start, result: null })) };
+    picks: s.items.map(p => ({ text: p.stat ? `${p.player} ${lineText(p)}` : p.desc, app: p.appName || O.APPS[p.app], type: p.type, game: p.game, line: p.line, win: p.win, start: p.start, result: null })) };
   if (!store({ ...data, entries: [e, ...data.entries] })) return;
   ses.slip = freshSlip(); keep(); tab = 'record'; draw(true); toast('Saved. Good luck.');
 }
@@ -211,16 +211,29 @@ function guess(e) { // what the app should have paid; blank when a void changes 
   return Math.round((e.table[e.picks.length - misses] || 0) * e.stake * 100) / 100;
 }
 function recordView() {
-  const open = data.entries.filter(e => !e.result), done = data.entries.filter(e => e.result), r = S.record(data);
-  const row = g => `<tr><td>${esc(g.name)}</td><td>${g.n}</td><td>${pct(g.predicted)}</td><td>${pct(g.actual)}</td></tr>`;
-  return `<h1>Record</h1><p class="small dim num">${limitLine()}</p>
+  const open = data.entries.filter(e => !e.result), done = data.entries.some(e => e.result);
+  return `<h1>History</h1><p class="small dim num">${limitLine()}</p>
   ${open.length ? '<h2>Waiting on results</h2>' : ''}${open.map(e => `<article class="card"><div class="row split"><h3>${usd(e.stake)} to win ${usd(e.table.at(-1) * e.stake)}</h3>${e.promo ? '<span class="tag">Promo</span>' : ''}</div>
     ${e.picks.map((p, i) => `<p class="small">${esc(p.text)} <span class="dim">${pct(p.win)}</span></p><div class="row" role="group" aria-label="Result">${['hit', 'miss', 'void'].map(x => `<button data-act="mark" data-id="${e.id}" data-i="${i}" data-v="${x}" class="${p.result === x ? 'on' : ''}" aria-pressed="${p.result === x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div>`).join('')}
     ${e.picks.every(p => p.result) ? `<label for="r${e.id}">Total paid back, including your stake ($)</label><input id="r${e.id}" inputmode="decimal" value="${guess(e)}">${e.picks.some(p => p.result === 'void') ? '<p class="small dim">A void usually changes the payout, so copy it from the app.</p>' : ''}<button class="go wide" data-act="settle" data-id="${e.id}">Finish entry</button>` : ''}
     ${Date.now() - Date.parse(e.placed) < 6e5 ? `<button class="wide" data-act="undo" data-id="${e.id}">Delete, I saved this by mistake</button>` : ''}</article>`).join('')}
-  <h2>How it’s going</h2>${r.count ? `<div class="card"><dl class="num"><dt>Profit</dt><dd class="${r.profit >= 0 ? 'good' : 'bad'}">${usd(r.profit)}</dd><dt>Staked</dt><dd>${usd(r.staked)}</dd><dt>Finished entries</dt><dd>${r.count}</dd></dl></div>` : '<p>Finished entries show up here, with how often picks hit compared with what the app predicted.</p>'}
+  <h2>Results</h2>${done ? `<label for="q">Search by player or team</label><input id="q" type="search" autocomplete="off" autocorrect="off" enterkeyhint="search" placeholder="Player or team name" value="${esc(q)}"><div id="hist" aria-live="polite">${historyResults()}</div>`
+    : '<p>Finished entries show up here with what they paid, and how often picks hit compared with what the app predicted.</p>'}`;
+}
+function historyResults() {
+  const r = S.record(data, q), found = q.trim();
+  const row = g => `<tr><td>${esc(g.name)}</td><td>${g.n}</td><td>${pct(g.predicted)}</td><td>${pct(g.actual)}</td></tr>`;
+  // Fully voided entries count for nothing, but still belong in the unsearched list.
+  const list = found ? r.entries : data.entries.filter(e => e.result), shown = allPast ? list : list.slice(0, 20);
+  if (!list.length) return `<p>Nothing matches “${esc(found)}”. Try a last name, or a full team name like Cowboys.</p>`;
+  return `${r.count ? `<div class="card"><dl class="num"><dt>Picks that hit</dt><dd>${r.all.n ? pct(r.all.actual) : '–'}</dd><dt>App predicted</dt><dd>${r.all.n ? pct(r.all.predicted) : '–'}</dd>
+    <dt>Staked</dt><dd>${usd(r.staked)}</dd><dt>Paid back</dt><dd>${usd(r.returned)}</dd><dt>${r.profit >= 0 ? 'Profit' : 'Loss'}</dt><dd class="${r.profit >= 0 ? 'good' : 'bad'}">${usd(Math.abs(r.profit))}</dd></dl>
+    ${found ? '<p class="small dim">Hit rate covers only the matching picks. Money covers the whole entries they were in. A team search finds picks from that team’s games, on either side.</p>' : ''}</div>` : ''}
   ${r.all.n ? `<div class="card"><table class="num"><thead><tr><th>Picks</th><th>Count</th><th>Predicted</th><th>Hit</th></tr></thead><tbody>${[r.all, ...r.groups].map(row).join('')}</tbody></table>${r.all.n < 50 ? `<p class="small dim">Only ${plural(r.all.n, 'pick')} so far. Luck can explain almost anything until you have 50 or more.</p>` : ''}</div>` : ''}
-  ${done.length ? `<details><summary>Past entries</summary>${done.map(e => `<div class="card small"><b>${when(e.placed)} · ${e.result === 'void' ? 'Void' : usd(e.returned - e.stake)}</b>${e.picks.map(p => `<br>${esc(p.text)}: ${p.result}`).join('')}</div>`).join('')}</details>` : ''}`;
+  <h2>Past entries</h2>${shown.map(e => `<article class="card small"><div class="row split"><b>${when(e.placed)}</b><b class="${e.returned >= e.stake ? 'good' : 'bad'}">${e.result === 'void' ? 'Void' : `${e.returned >= e.stake ? '+' : ''}${usd(e.returned - e.stake)}`}</b></div>
+    <p>${usd(e.stake)} staked, ${usd(e.returned)} paid back${e.returned > 0 && e.result !== 'void' ? ` (${+(e.returned / e.stake).toFixed(2)}x)` : ''}${e.promo ? ' · Promo' : ''}</p>
+    ${e.picks.map(p => `<p><b class="${p.result === 'hit' ? 'good' : p.result === 'miss' ? 'bad' : 'dim'}">${p.result[0].toUpperCase() + p.result.slice(1)}</b> ${esc(p.text)} <span class="dim">· predicted ${pct(p.win)}${p.game ? ` · ${esc(p.game)}` : ''}</span></p>`).join('')}<button data-act="reopen" data-id="${e.id}">Fix a result</button></article>`).join('')}
+  ${list.length > shown.length ? `<button class="wide" data-act="past">Show all ${list.length}</button>` : ''}`;
 }
 
 // ---------- Settings ----------
@@ -241,7 +254,7 @@ function settingsView() {
 // ---------- Actions ----------
 function draw(top) {
   view.innerHTML = { picks: picksView, entry: entryView, record: recordView, settings: settingsView }[tab]();
-  $('#tabs').innerHTML = [['picks', 'Picks'], ['entry', `Entry${ses.slip.items.length ? ` (${ses.slip.items.length})` : ''}`], ['record', 'Record'], ['settings', 'Settings']].map(([k, v]) => `<button data-act="tab" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ''}>${v}</button>`).join('');
+  $('#tabs').innerHTML = [['picks', 'Picks'], ['entry', `Entry${ses.slip.items.length ? ` (${ses.slip.items.length})` : ''}`], ['record', 'History'], ['settings', 'Settings']].map(([k, v]) => `<button data-act="tab" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ''}>${v}</button>`).join('');
   if (top) scrollTo(0, 0);
 }
 const editEntry = (id, f) => store({ ...data, entries: data.entries.map(e => e.id === id ? f(e) : e) });
@@ -265,6 +278,8 @@ const acts = {
     const back = num($(`[id="r${el.dataset.id}"]`).value); if (back == null || back < 0) return toast('Enter what it paid back. Use 0 if it lost.');
     editEntry(el.dataset.id, e => ({ ...e, returned: back, result: e.picks.every(p => p.result === 'void') ? 'void' : 'done' })); draw();
   },
+  reopen: el => { editEntry(el.dataset.id, e => ({ ...e, result: null, returned: null })); draw(true); toast('Moved back to Waiting on results.'); },
+  past: () => { allPast = true; draw(); },
   undo: el => { store({ ...data, entries: data.entries.filter(e => e.id !== el.dataset.id) }); draw(); },
   key: async () => {
     const key = $('#key').value.trim(); if (!key) return toast('Paste your key first.');
@@ -290,6 +305,7 @@ const acts = {
 document.addEventListener('click', e => { const el = e.target.closest('button[data-act],a[data-act]'); if (el && !el.disabled) acts[el.dataset.act]?.(el); });
 document.addEventListener('input', e => {
   const t = e.target, s = ses.slip;
+  if (t.id === 'q') { q = t.value; allPast = false; $('#hist').innerHTML = historyResults(); return; }
   if (t.dataset.in) s[t.dataset.in] = t.value; else if (t.dataset.flex) s.flex[t.dataset.flex] = t.value; else return;
   keep(); $('#math').innerHTML = entryMath();
   const a = $('[data-act=take]'); if (a) a.href = 'https://claude.ai/new?q=' + encodeURIComponent(prompt());
