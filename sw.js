@@ -1,5 +1,5 @@
 // Newest version when online, saved copy when offline. Odds are never cached.
-const PREFIX = 'pickcheck-', CACHE = PREFIX + 'v2';
+const PREFIX = 'pickcheck-', CACHE = PREFIX + 'v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './src/style.css', './src/app.js', './src/math.js', './src/odds.js', './src/store.js', './src/cloud.js', './src/config.js', './icons/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 // Gym Log shares this web address, so only clear this app's old copies.

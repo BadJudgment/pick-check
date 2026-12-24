@@ -323,8 +323,9 @@ function accountBox() {
   const u = C.user(), dis = busy ? 'disabled' : '', pw = (id, l, ac) => `<label for="${id}">${l}</label><input id="${id}" type="password" autocomplete="${ac}">`;
   if (resetting && u) return `<h2>New password</h2><div class="card">${pw('newpw', 'New password', 'new-password')}<button class="go wide" data-act="newpass" ${dis}>Save password</button></div>`;
   if (!u) return `<h2>Shared account</h2><div class="card"><p class="small">Sign in to share history, odds checks and credits. New here? Enter an email and password, then tap Create account.</p>
-    <label for="em">Email</label><input id="em" type="email" autocomplete="email" autocapitalize="off">${pw('pw', 'Password', 'current-password')}
-    <button class="go wide" data-act="signin" ${dis}>Sign in</button><button class="wide" data-act="signup" ${dis}>Create account</button><button class="wide" data-act="forgot" ${dis}>Email me a password reset</button></div>`;
+    <p class="small">You’ll stay signed in on this phone. Safari and the Home Screen app each need their own sign-in, so use the one you’ll open every time.</p>
+    <form id="auth"><label for="em">Email</label><input id="em" type="email" name="username" autocomplete="username" autocapitalize="off">${pw('pw', 'Password', 'current-password')}
+    <button class="go wide" ${dis}>Sign in</button><button type="button" class="wide" data-act="signup" ${dis}>Create account</button><button type="button" class="wide" data-act="forgot" ${dis}>Email me a password reset</button></form></div>`;
   if (!grp?.me) return `<h2>Join with a code</h2><div class="card"><p class="small">Signed in as ${esc(u.email)}. Entries already on this phone will be added to the shared history.</p><label for="nm">Your name</label><input id="nm" maxlength="30" autocomplete="given-name"><label for="code">Code</label><input id="code" autocapitalize="characters" autocomplete="off">
     <button class="go wide" data-act="join" ${dis}>Join</button><button class="wide" data-act="signout">Sign out</button></div>`;
   const owner = grp.me.role === 'owner';
@@ -366,6 +367,7 @@ async function busyWith(name, f) { // one account action at a time, with plain e
   if (failed) { for (const [id, v] of Object.entries(vals)) { const i = document.getElementById(id); if (i && i.type !== 'file') i.value = v; } toast(failed.message); }
 }
 async function afterSignIn() {
+  navigator.storage?.persist?.().catch(() => {}); // ask the phone not to clear the saved sign-in
   await sync();
   if (shared()) { tab = 'picks'; ses.games = []; toast(`Signed in as ${grp.me.name}.`); setTimeout(loadGames); }
 }
@@ -461,9 +463,10 @@ document.addEventListener('change', async e => {
     t.value = '';
   }
 });
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'auth') acts.signin(); });
 // Coming back to the app: refresh ages, lock games that have started, and pick up a friend's changes.
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; softDraw(); sync(); });
 addEventListener('online', () => sync());
 draw(); if (ready()) loadGames();
-C.fromLink().then(type => { if (type) { resetting = type === 'recovery'; tab = 'settings'; draw(true); } }, e => toast(e.message)).then(() => sync());
+C.fromLink().then(type => { if (type) { resetting = type === 'recovery'; tab = 'settings'; draw(true); if (!resetting && !navigator.standalone) toast('Email confirmed. If you use the Home Screen app, sign in there too.'); } }, e => toast(e.message)).then(() => sync());
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
