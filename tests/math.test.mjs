@@ -1,0 +1,11 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import * as m from '../src/math.js';
+const near=(a,b,e=1e-3)=>assert.ok(Math.abs(a-b)<e,`${a} vs ${b}`);
+test('two-way cut removal totals 100%',()=>{near(m.fairTwoWay(1.909,1.909),.5);near(m.fairTwoWay(1.5,2.6)+m.fairTwoWay(2.6,1.5),1);near(m.fairTwoWay(1.5,2.6),.6341)});
+test('american odds convert',()=>{near(m.toDecimal('-110'),1.9091);near(m.toDecimal('+150'),2.5);assert.equal(m.toDecimal('abc'),null);assert.equal(m.toDecimal('50'),null)});
+test('median',()=>{assert.equal(m.median([3,1,2]),2);assert.equal(m.median([1,2,3,4]),2.5);assert.equal(m.median([]),null)});
+test('break-even from the design',()=>{near(m.breakEven(6,3),.5503);near(m.breakEven(9,3),.4807);near(m.breakEven(2,3),.7937);near(m.breakEven(3,2),.5774);assert.equal(m.breakEven(0,3),null)});
+test('hit distribution',()=>{const d=m.hitDistribution([.5,.5]);near(d[0],.25);near(d[1],.5);near(d[2],.25)});
+test('evaluate all-must-hit',()=>{const r=m.evaluate([.8,.8,.8],m.powerTable(3,2));near(r.cash,.512);near(r.ev,.024)});
+test('evaluate flex pays for a miss',()=>{const r=m.evaluate([.6,.6,.6],[0,0,1,3]);near(r.cash,.648);near(r.ev,.432*1+.216*3-1)});
+test('table break-even agrees with the formula',()=>{near(m.breakEvenTable(m.powerTable(3,6)),.5503);assert.equal(m.breakEvenTable(m.powerTable(2,.5)),null)});
