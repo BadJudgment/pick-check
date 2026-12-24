@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - run: bash supabase/test/run.sh
   deploy:
     needs: test
     runs-on: ubuntu-latest
@@ -28,6 +29,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Fill in the shared account's address
+        if: vars.SUPABASE_URL != '' && vars.SUPABASE_ANON_KEY != ''
+        env:
+          URL_VALUE: ${{ vars.SUPABASE_URL }}
+          KEY_VALUE: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          case "$KEY_VALUE" in sb_secret_*) echo "::error::SUPABASE_ANON_KEY holds a secret key. Use the publishable or anon key."; exit 1;; esac
+          node -e 'const j=JSON.stringify,e=process.env;require("fs").writeFileSync("src/config.js",`export const SUPABASE_URL = ${j(e.URL_VALUE.trim())};\nexport const SUPABASE_KEY = ${j(e.KEY_VALUE.trim())};\n`)'
       - run: mkdir dist && cp -r index.html manifest.webmanifest sw.js src icons dist/
       - uses: actions/upload-pages-artifact@v3
         with:

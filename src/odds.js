@@ -93,12 +93,18 @@ const ERR = {
   OUT_OF_USAGE_CREDITS: 'You’re out of free odds credits for this month.', EXCEEDED_FREQ_LIMIT: 'Too many checks at once. Wait a few seconds and try again.',
   EVENT_NOT_FOUND: 'That game is no longer listed.',
 };
+const SHARED = {
+  NOT_MEMBER: 'You’re not in this shared account anymore. Ask the owner for a new invite.', NO_KEY: 'The shared odds key isn’t set up yet. The owner adds it in Supabase.',
+  INVALID_KEY: 'The shared odds key didn’t work. The owner needs to check it in Supabase.', DEACTIVATED_KEY: 'The shared odds key was turned off. The owner needs to replace it in Supabase.',
+  OUT_OF_USAGE_CREDITS: 'You’re both out of free odds credits for this month.',
+};
+export const plainError = (code, status, shared) => (shared && SHARED[code]) || ERR[code] || `The odds check had a problem (${status}). Try again soon.`;
 async function call(path, params, key, f) {
   let r;
   try { r = await f(`https://api.the-odds-api.com/v4/sports/${path}?${new URLSearchParams({ apiKey: key, ...params })}`); }
   catch { throw new Error('Couldn’t reach The Odds API. Check your connection.'); }
   const body = await r.json().catch(() => null), left = r.headers.get('x-requests-remaining');
-  if (!r.ok || !body) throw Object.assign(new Error(ERR[body?.error_code] || `The Odds API had a problem (${r.status}). Try again soon.`), { code: body?.error_code });
+  if (!r.ok || !body) throw Object.assign(new Error(plainError(body?.error_code, r.status)), { code: body?.error_code });
   return { body, left: left == null ? null : Number(left) };
 }
 export const getEvents = (sport, key, f = fetch) => call(`${SPORTS[sport]}/events`, {}, key, f); // free

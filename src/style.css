@@ -31,3 +31,5 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:right;
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .row+.row,details+.card,.two+.card{margin-top:12px}
 #hist{margin-top:14px}dl+p{margin-top:10px}
+.take{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}.row.split{padding:6px 0}textarea{min-height:88px;resize:vertical}
+.wide+p{margin-top:10px}

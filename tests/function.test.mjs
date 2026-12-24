@@ -1,0 +1,15 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+import { BOOKS, MARKETS } from '../src/odds.js';
+const env={SUPABASE_URL:'https://db.test',ODDS_API_KEY:'TOPSECRET'};globalThis.Deno={env:{get:k=>env[k]},serve(){}};
+const { handler } = await import('../supabase/functions/odds/index.ts');
+const ask=b=>handler(new Request('https://f.test',{method:'POST',headers:{authorization:'Bearer u',apikey:'k'},body:JSON.stringify(b)}));
+const fake=(over={})=>{const calls=[];globalThis.fetch=async(u,o)=>{calls.push([String(u),o]);
+  if(String(u).includes('odds_begin'))return over.begin?.()??Response.json(null);if(String(u).includes('odds_save'))return Response.json(null);
+  return over.odds?.()??new Response('{"id":"g1","commence_time":"2099-01-01T00:00:00Z"}',{headers:{'x-requests-last':'6','x-requests-remaining':'494'}})};return calls};
+test('function and app agree on books and markets',()=>{const t=readFileSync('supabase/functions/odds/index.ts','utf8');assert.ok(t.includes(`'${BOOKS.join(',')}'`));assert.ok(t.includes(`'${MARKETS.join(',')}'`))});
+test('a new check is saved with its cost and the key is never returned',async()=>{const c=fake();const r=await ask({action:'odds',sport:'nfl',id:'g1',maxAge:600});const t=await r.text();
+  assert.equal(r.status,200);assert.ok(!t.includes('TOPSECRET'));assert.deepEqual(JSON.parse(c[2][1].body).p_credits,6);assert.equal(c[2][1].headers.authorization,'Bearer u')});
+test('a recent shared check costs nothing',async()=>{const c=fake({begin:()=>Response.json({body:{id:'g1'},at:'x',by:'y'})});await ask({action:'odds',sport:'nfl',id:'g1',maxAge:600});assert.equal(c.length,1)});
+test('non-members never reach The Odds API',async()=>{const c=fake({begin:()=>Response.json({message:'NOT_MEMBER'},{status:400})});const r=await ask({action:'events',sport:'nfl'});assert.equal(r.status,403);assert.equal(c.length,1)});
+test('bad input is refused',async()=>{const c=fake();for(const b of[{action:'odds',sport:'nfl',id:'../x'},{action:'odds',sport:'nfl'},{action:'odds',sport:'x',id:'g'},{action:'y',sport:'nfl'}])assert.equal((await ask(b)).status,400);assert.equal(c.length,0)});
+test('running out of credits is passed on',async()=>{fake({odds:()=>Response.json({error_code:'OUT_OF_USAGE_CREDITS',message:'x'},{status:401})});const r=await ask({action:'odds',sport:'nfl',id:'g1'});assert.equal((await r.json()).error_code,'OUT_OF_USAGE_CREDITS')});

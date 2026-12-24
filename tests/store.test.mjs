@@ -39,3 +39,21 @@ test('history search by team matches either side of the game',()=>{
 test('history search handles suffixes, spaces and old picks with no game',()=>{
   assert.equal(s.record(hist,' harrison jr. ').all.n,1);assert.equal(s.record(hist,'  ').entries.length,2);
   assert.equal(s.record({...s.blank(),entries:[E(1,wed,{result:'done',returned:0,picks:[{text:'Old pick',win:.6,result:'miss'}]})]},'old').all.n,1)});
+const id1='00000000-0000-4000-8000-000000000001',id2='00000000-0000-4000-8000-000000000002';
+test('entries from someone else are cleaned before use',()=>{
+  const c=s.cleanEntry({id:'"><img>',stake:'10',placed:wed.toISOString(),table:[0,'x',3],result:'evil',returned:'5',picks:[{text:{},win:9,result:'<b>'},{text:'ok',win:.7,result:'hit'}]});
+  assert.match(c.id,/^[0-9a-f-]{36}$/);assert.equal(c.stake,10);assert.deepEqual(c.table,[0,0,3]);assert.equal(c.result,null);assert.equal(c.picks[0].result,null);assert.equal(c.picks[0].win,null);assert.equal(c.picks[1].result,'hit');
+  assert.equal(s.cleanEntry({stake:-1,placed:wed.toISOString(),picks:[]}),null);assert.equal(s.cleanEntry(null),null)});
+test('a finished entry with an unmarked pick goes back to waiting',()=>assert.equal(s.cleanEntry({id:id1,stake:1,placed:wed.toISOString(),result:'done',returned:0,picks:[{text:'a'}]}).result,null));
+test('merge keeps unsent changes and splits mine from theirs',()=>{
+  const row=(u,id,stake)=>({user_id:u,data:E(stake,wed,{id})});
+  let d=s.touch({...s.blank(),entries:[E(9,wed,{id:id1})]},id1);
+  let m=s.merge(d,[row('me',id1,5),row('me',id2,6),row('bud',id2.replace(/2$/,'3'),7)],{limit:40},'me');
+  assert.equal(m.data.entries.find(e=>e.id===id1).stake,9);assert.equal(m.data.entries.length,2);assert.equal(m.others.length,1);assert.equal(m.others[0].uid,'bud');assert.equal(m.data.limit,40);
+  m=s.merge({...d,dirty:[],gone:[id2],settingsDirty:true,limit:20},[row('me',id2,6)],{limit:40},'me');
+  assert.equal(m.data.entries.length,0);assert.equal(m.data.limit,20)});
+test('a friend’s spending never counts toward my limit',()=>{
+  const m=s.merge(s.setLimit(s.blank(),50,wed),[{user_id:'bud',data:E(45,wed,{id:id1})}],null,'me');assert.equal(s.canStake(m.data,50,wed),true)});
+test('record splits by person',()=>{
+  const e=who=>({...hist.entries[0],who});const r=s.record({entries:[e('You'),e('Sam')]});
+  assert.equal(r.groups.find(g=>g.name==='Sam').n,2);assert.equal(s.record({entries:[e('You')]}).groups.some(g=>g.name==='You'),false)});
